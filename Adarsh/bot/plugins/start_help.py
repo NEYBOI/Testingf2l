@@ -1,20 +1,20 @@
-# Fapello Scraper Bot start / help / scraping handler
+# Start / help / scraping handler for Fapello & DesiHub
 import logging
 from pyrogram import filters
 from Adarsh.bot import StreamBot
-from Adarsh.utils.fapello_scraper import FapelloScraper
+from Adarsh.utils.multisite_scraper import MultiSiteScraper
 from Adarsh.utils.media_pipeline import MediaPipeline
 
 logger = logging.getLogger(__name__)
 
 HELP_TEXT = """
-👋 **Welcome to the Fapello Scraper Telegram Bot!**
+👋 **Welcome to the Media Scraper Telegram Bot!**
 
-I can scrape and download all images & videos of any model from fapello.com in their original quality!
+I can scrape and download all high-quality images & videos from both **fapello.com** and **desihub.tv** in their original quality!
 
 **How to use me:**
-- Simply send a fapello model link (e.g., `https://fapello.com/raushan-a2/`)
-- Or simply send the model username (e.g., `raushan-a2`)
+- **Fapello:** Send a model link (e.g. `https://fapello.com/raushan-a2/`) or username (e.g. `raushan-a2`).
+- **DesiHub:** Send a post link (e.g. `https://desihub.tv/post/sexy-babe...`) or index/explore page.
 
 I will search, download, and upload the media in clean, high-quality albums of 10 items.
 """
@@ -39,15 +39,15 @@ async def message_handler(bot, message):
     if text.startswith("/"):
         return
 
-    # Extract model name
-    scraper = FapelloScraper(text)
-    model_name = scraper.model_name
+    # Initialize multisite scraper
+    scraper = MultiSiteScraper(text)
+    model_name = scraper.get_model_name()
 
     if not model_name:
-        await message.reply_text("Could not extract a valid model name from your input. Please provide a valid fapello link or username.")
+        await message.reply_text("Could not extract a valid model name or post from your input.")
         return
 
-    progress_message = await message.reply_text(f"🔍 Analyzing model '{model_name}' on Fapello...")
+    progress_message = await message.reply_text(f"🔍 Analyzing '{model_name}' on {scraper.site_type.upper()}...")
 
     try:
         # Define progress callback
@@ -60,7 +60,7 @@ async def message_handler(bot, message):
         media_list = await scraper.scrape_media_links(progress_callback=scraper_progress)
         
         if not media_list:
-            await progress_message.edit_text(f"No media found or model '{model_name}' does not exist.")
+            await progress_message.edit_text(f"No media found or '{model_name}' does not exist.")
             return
 
         # Pass to download/upload pipeline
