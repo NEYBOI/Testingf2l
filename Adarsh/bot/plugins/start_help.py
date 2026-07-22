@@ -1,4 +1,4 @@
-# Start / help / scraping handler for Fapello & DesiHub
+# Start / help / scraping handler for Fapello, DesiHub & X.com
 import logging
 from pyrogram import filters
 from Adarsh.bot import StreamBot
@@ -8,13 +8,14 @@ from Adarsh.utils.media_pipeline import MediaPipeline
 logger = logging.getLogger(__name__)
 
 HELP_TEXT = """
-👋 **Welcome to the Media Scraper Telegram Bot!**
+👋 **Welcome to the Multi-Site Media Scraper Telegram Bot!**
 
-I can scrape and download all high-quality images & videos from both **fapello.com** and **desihub.tv** in their original quality!
+I can scrape and download all high-quality images & videos from **fapello.com**, **desihub.tv**, and **x.com (Twitter)** in their original quality!
 
 **How to use me:**
 - **Fapello:** Send a model link (e.g. `https://fapello.com/raushan-a2/`) or username (e.g. `raushan-a2`).
 - **DesiHub:** Send a post link (e.g. `https://desihub.tv/post/sexy-babe...`) or index/explore page.
+- **X.com (Twitter):** Send any tweet status link (e.g. `https://x.com/username/status/12345...`).
 
 I will search, download, and upload the media in clean, high-quality albums of 10 items.
 """
