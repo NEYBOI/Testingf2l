@@ -14,7 +14,7 @@ class MediaPipeline:
         self.media_list = media_list
         self.chat_id = chat_id
         self.model_name = model_name
-        self.temp_dir = f"temp_{chat_id}_{model_name}"
+        self.temp_dir = os.path.abspath(f"temp_{chat_id}_{model_name}")
 
     async def run(self, progress_message):
         os.makedirs(self.temp_dir, exist_ok=True)
@@ -47,7 +47,7 @@ class MediaPipeline:
                 download_tasks = []
                 for idx, item in enumerate(chunk):
                     url = item["url"]
-                    file_extension = url.split(".")[-1].split("?")[0]
+                    file_extension = url.split(".")[-1].split("?")[0].lower()
                     # ensure valid extensions
                     if file_extension not in ["jpg", "jpeg", "png", "mp4"]:
                         file_extension = "mp4" if item["type"] == "video" else "jpg"
@@ -56,7 +56,7 @@ class MediaPipeline:
 
                 downloaded_items = await asyncio.gather(*download_tasks)
                 # Filter out none/failed downloads
-                downloaded_items = [item for item in downloaded_items if item is not None]
+                downloaded_items = [item for item in downloaded_items if item is not None and os.path.isfile(item["file_path"])]
 
                 if not downloaded_items:
                     continue
@@ -109,45 +109,67 @@ class MediaPipeline:
         await progress_message.edit_text(f"Successfully processed and uploaded {total_items} media items for {self.model_name}!")
 
     async def download_file(self, session: aiohttp.ClientSession, url: str, local_path: str, item: dict) -> dict | None:
+        abs_path = os.path.abspath(local_path)
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                           "AppleWebKit/537.36 (KHTML, like Gecko) "
                           "Chrome/120.0.0.0 Safari/537.36"
         }
         try:
-            async with session.get(url, headers=headers, timeout=30) as response:
+            async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=120)) as response:
                 if response.status == 200:
-                    async with aiofiles.open(local_path, mode="wb") as f:
-                        await f.write(await response.read())
-                    return {
-                        "type": item["type"],
-                        "file_path": local_path,
-                        "url": url
-                    }
+                    async with aiofiles.open(abs_path, mode="wb") as f:
+                        async for chunk in response.content.iter_chunked(64 * 1024):
+                            await f.write(chunk)
+                    if os.path.isfile(abs_path) and os.path.getsize(abs_path) > 0:
+                        return {
+                            "type": item["type"],
+                            "file_path": abs_path,
+                            "url": url
+                        }
                 else:
                     logger.warning(f"aiohttp failed to download {url}, status: {response.status}")
         except Exception as e:
             logger.error(f"Error downloading {url} with aiohttp: {e}")
+            if os.path.exists(abs_path):
+                try:
+                    os.remove(abs_path)
+                except Exception:
+                    pass
 
         # Fallback using urllib.request
         def _download_urllib():
             req = urllib.request.Request(url, headers=headers)
             try:
-                with urllib.request.urlopen(req, timeout=30) as resp:
+                with urllib.request.urlopen(req, timeout=120) as resp:
                     if resp.status == 200:
-                        with open(local_path, "wb") as f:
-                            f.write(resp.read())
+                        with open(abs_path, "wb") as f:
+                            while True:
+                                chunk = resp.read(64 * 1024)
+                                if not chunk:
+                                    break
+                                f.write(chunk)
                         return True
             except Exception as ex:
                 logger.error(f"urllib error downloading {url}: {ex}")
+                if os.path.exists(abs_path):
+                    try:
+                        os.remove(abs_path)
+                    except Exception:
+                        pass
             return False
 
         success = await asyncio.to_thread(_download_urllib)
-        if success and os.path.exists(local_path) and os.path.getsize(local_path) > 0:
+        if success and os.path.isfile(abs_path) and os.path.getsize(abs_path) > 0:
             return {
                 "type": item["type"],
-                "file_path": local_path,
+                "file_path": abs_path,
                 "url": url
             }
 
+        if os.path.exists(abs_path):
+            try:
+                os.remove(abs_path)
+            except Exception:
+                pass
         return None
